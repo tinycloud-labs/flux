@@ -68,7 +68,7 @@ spec:
       image:
         repository: docker.io/library/redis
         pullPolicy: IfNotPresent
-        tag: "8@sha256:ca1cb6df9313d0186b68f19b60fc2802e0c76e8542b2c05650b560e7bbb3cc8f"
+        tag: "8@sha256:b80ef1faddf9f0770ea4ee3da03b9d826dc3e566d541a5ae6c833acf80307212"
 
     persistence:
       shared:
