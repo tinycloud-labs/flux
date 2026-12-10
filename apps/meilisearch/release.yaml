@@ -25,7 +25,7 @@ spec:
       image:
         repository: getmeili/meilisearch
         pullPolicy: IfNotPresent
-        tag: v1.37.0@sha256:9cde2774864e6c19cdd09fcd2950bc01ac9a0454b6f343fffafa14faae6eb7ea
+        tag: v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
 
       ports:
         - containerPort: 7700
