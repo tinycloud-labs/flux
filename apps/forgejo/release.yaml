@@ -96,7 +96,7 @@ spec:
 
       image:
         repository: postgres
-        tag: "16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
+        tag: "19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
 
       volumeMounts:
         - mountPath: /var/lib/postgresql/data
