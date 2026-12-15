@@ -192,6 +192,11 @@ spec:
           # (TargetDown carries no node label, so this is cluster-wide on purpose)
           - source_matchers: ['alertname = KubeNodeUnreachable']
             target_matchers: ['alertname =~ TargetDown|KubePodNotReady|KubeDeploymentReplicasMismatch|KubeStatefulSetReplicasMismatch|KubeDaemonSetRolloutStuck']
+          # a crash-looping pod already has its alert; skip the per-restart ones
+          # (rules-homelab.yaml). Single restarts still come through
+          - source_matchers: ['alertname = KubePodCrashLooping']
+            target_matchers: ['alertname =~ ContainerRestarted|ContainerOOMKilled']
+            equal: [namespace, pod]
         receivers:
           - name: "null"
           - name: deadmanssnitch

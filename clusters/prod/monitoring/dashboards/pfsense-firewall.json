@@ -1202,7 +1202,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{job=\"syslog\", app!=\"filterlog\"} |= \"$search\""
+          "expr": "{job=\"syslog\", host=~\"pfsense|pfSense.shakir.cloud\", app!=\"filterlog\"} |= \"$search\""
         }
       ]
     }

@@ -2,8 +2,10 @@
 # (-> Discord, same routing as metric alerts). The rules sidecar picks up any
 # ConfigMap in monitoring labelled loki_rule=1.
 #
-# Labels come from ../alloy/syslog.alloy: job="syslog", host, app (syslog
-# program name), level, and for filterlog also action/iface.
+# Labels come from ../alloy/syslog.alloy: job="syslog", host (short name:
+# pfsense, synology), app (the syslog program, or a group of them such as
+# pfsense-system, pfblockerng, dhcp), and for filterlog also action/iface.
+# The raw program name and the level are structured metadata (| program="php-fpm").
 #
 # These fire once per incident: an expression goes back to 0 once the matching
 # lines age out of the window, which resolves the alert.
@@ -41,7 +43,7 @@ data:
 
           - alert: PfSenseWebLoginFailures
             expr: |
-              sum by (host) (count_over_time({job="syslog", app="php-fpm"} |= "webConfigurator authentication error" [10m])) > 2
+              sum by (host) (count_over_time({job="syslog", app="pfsense-system"} |= "webConfigurator authentication error" [10m])) > 2
             labels:
               severity: warning
             annotations:
