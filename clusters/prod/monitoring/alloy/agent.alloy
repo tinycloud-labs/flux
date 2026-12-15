@@ -38,9 +38,16 @@ discovery.relabel "pods" {
     source_labels = ["__meta_kubernetes_pod_node_name"]
     target_label  = "node"
   }
-  // app = app.kubernetes.io/name, falling back to the legacy app label
+  // app = the first that is set: app.kubernetes.io/name, the legacy app label,
+  // k8s-app (CoreDNS, metrics-server), then the container name (VolSync's
+  // restic movers, MetalLB's statuscleaner), so every pod has one
   rule {
-    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+    source_labels = [
+      "__meta_kubernetes_pod_label_app_kubernetes_io_name",
+      "__meta_kubernetes_pod_label_app",
+      "__meta_kubernetes_pod_label_k8s_app",
+      "__meta_kubernetes_pod_container_name",
+    ]
     separator     = ";"
     regex         = ";*([^;]+).*"
     target_label  = "app"
@@ -85,6 +92,12 @@ loki.process "pods" {
   // pull a log level out of common formats, as structured metadata (not a label)
   stage.regex {
     expression = "(?i)(?:level|lvl|severity)[\"=: ]+\"?(?P<level>debug|info|warn|warning|error|err|fatal|critical)"
+  }
+  // one word per level, shared with syslog (syslog.alloy):
+  // debug, info, warn, error, critical
+  stage.template {
+    source   = "level"
+    template = "{{ $l := ToLower .Value }}{{ if eq $l \"warning\" }}warn{{ else if eq $l \"err\" }}error{{ else if eq $l \"fatal\" }}critical{{ else }}{{ $l }}{{ end }}"
   }
   stage.structured_metadata {
     values = { level = "" }

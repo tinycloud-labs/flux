@@ -80,6 +80,10 @@ spec:
         max_query_lookback: 168h
         allow_structured_metadata: true
         volume_enabled: true
+        # Loki would otherwise add a service_name label to every stream, copied from
+        # app (or the job). It only duplicated app in Grafana's label filter; Logs
+        # Drilldown can group by app instead. An empty list turns it off
+        discover_service_name: []
         # Lets the pfSense dashboard's "Top blocked ..." tables use approx_topk.
         # A plain topk over src_ip/dst_port first builds one series per address or
         # port (480+ sources an hour) and hits max_query_series (500); approx_topk

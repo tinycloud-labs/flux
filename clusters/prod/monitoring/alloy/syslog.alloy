@@ -53,12 +53,50 @@ loki.relabel "syslog" {
     regex         = "(.+)"
     target_label  = "host"
   }
+  // Short, lowercase host names, whatever each device sends:
+  // pfSense.shakir.cloud -> pfsense, matching synology. The first part must
+  // contain a letter, so an IP address is left whole
+  rule {
+    source_labels = ["host"]
+    regex         = "([^.]*[A-Za-z][^.]*)\\..+"
+    target_label  = "host"
+  }
+  rule {
+    source_labels = ["host"]
+    target_label  = "host"
+    action        = "lowercase"
+  }
   rule {
     source_labels = ["__syslog_message_app_name"]
     target_label  = "app"
   }
+  // program and level are only labels until loki.process below moves them
+  // into structured metadata (app is regrouped there)
+  rule {
+    source_labels = ["__syslog_message_app_name"]
+    target_label  = "program"
+  }
+  // level in the same words as pod logs (agent.alloy): debug, info, warn, error, critical
   rule {
     source_labels = ["__syslog_message_severity"]
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "informational|notice"
+    replacement   = "info"
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "warning"
+    replacement   = "warn"
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "emergency|alert"
+    replacement   = "critical"
     target_label  = "level"
   }
 }
@@ -134,6 +172,67 @@ loki.process "syslog" {
     }
   }
 
+  // -------------------------------------------------------------------
+  // app: a short list of groups instead of every syslog program name.
+  // Runs after filterlog above, which (like the dashboards, the Loki rules and
+  // geo_feed) keys on app="filterlog"; filterlog, arpwatch, dpinger, kernel,
+  // sshd/sshguard and the Synology categories keep their names.
+  // The original program name stays searchable as structured metadata:
+  //   {app="pfblockerng"} | program="php_pfb"
+  // (not on filterlog: it is 87% of syslog lines and its program is its app).
+  // structured_metadata moves a label (the label is removed), so the program
+  // label set in loki.relabel is the one moved, and app stays a label
+  // -------------------------------------------------------------------
+  stage.match {
+    selector = "{app=\"filterlog\"}"
+    stage.label_drop {
+      values = ["program"]
+    }
+  }
+  // (a separate match: with the label gone, structured_metadata would still
+  // read program from the entry's original labels)
+  stage.match {
+    selector = "{app!=\"filterlog\"}"
+    stage.structured_metadata {
+      values = { program = "" }
+    }
+  }
+  // pfBlockerNG logs under five program names. php and php-cgi are shared with
+  // pfSense itself, so those go by content: pfBlockerNG tags its own lines, and
+  // rc.update_urltables refreshes pfBlockerNG's pfB_* URL-table aliases
+  stage.match {
+    selector = "{app=~\"php|php-cgi\"} |~ \"pfBlockerNG|update_urltables\""
+    stage.static_labels {
+      values = { app = "pfblockerng" }
+    }
+  }
+  stage.match {
+    selector = "{app=~\"php_pfb|tail_pfb|lighttpd_pfb\"}"
+    stage.static_labels {
+      values = { app = "pfblockerng" }
+    }
+  }
+  // pfSense's own scripts and system events: link and WAN IP changes, package
+  // restarts, webConfigurator logins (PfSenseWebLoginFailures), boots
+  stage.match {
+    selector = "{host=\"pfsense\", app=~\"php|php-cgi|php-fpm|check_reload_status|root|reboot|login|pkg-static\"}"
+    stage.static_labels {
+      values = { app = "pfsense-system" }
+    }
+  }
+  stage.match {
+    selector = "{app=~\"kea-dhcp4|kea-dhcp6|kea2unbound|dhclient|dhcp6c|DhcpLFC\"}"
+    stage.static_labels {
+      values = { app = "dhcp" }
+    }
+  }
+
+  // level (renamed in loki.relabel) becomes structured metadata, as in pod logs.
+  // Not a label: as one it split every program into a stream per severity
+  stage.structured_metadata {
+    values = { level = "" }
+  }
+
   forward_to = [loki.write.default.receiver, loki.process.geo_feed.receiver]
 }
 
@@ -144,6 +243,15 @@ loki.process "syslog" {
 loki.source.kubernetes_events "cluster" {
   job_name   = "kubernetes-events"
   log_format = "logfmt"
+  forward_to = [loki.process.events.receiver]
+}
+
+// The source adds instance="loki.source.kubernetes_events.cluster": one fixed
+// value that says nothing, so it is dropped
+loki.process "events" {
+  stage.label_drop {
+    values = ["instance"]
+  }
   forward_to = [loki.write.default.receiver]
 }
 
