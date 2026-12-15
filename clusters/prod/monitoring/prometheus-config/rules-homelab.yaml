@@ -73,3 +73,34 @@ spec:
           annotations:
             summary: "{{ $labels.pod }} is dropping log entries"
             description: "Alloy could not deliver logs to Loki (rate limit, Loki down, or rejected entries)."
+
+    - name: homelab.workloads
+      rules:
+        # Any container in any namespace. The chart's KubePodCrashLooping only fires
+        # on repeated crashes (15m in CrashLoopBackOff), so a container that dies once
+        # and comes back (OOM at its memory limit, a panic, a failed liveness probe)
+        # would go unnoticed. Fires once per restart and resolves ~15m later, when
+        # the restart leaves the window. Crash loops are left to KubePodCrashLooping
+        # (inhibit rule in prometheus/release.yaml).
+        - alert: ContainerOOMKilled
+          expr: |
+            (kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", reason="OOMKilled"} == 1)
+            and on (namespace, pod, container)
+            (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics"}[15m]) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was OOM-killed"
+            description: "The container hit its memory limit and was restarted. Raise resources.limits.memory or find the leak: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}"
+
+        # Every other restart reason (Error, a non-zero exit, a liveness-probe kill...)
+        - alert: ContainerRestarted
+          expr: |
+            (increase(kube_pod_container_status_restarts_total{job="kube-state-metrics"}[15m]) > 0)
+            unless on (namespace, pod, container)
+            (kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", reason="OOMKilled"} == 1)
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted"
+            description: "Exit reason and the logs from before the restart: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}; kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous"
