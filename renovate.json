@@ -27,6 +27,12 @@
       "matchDatasources": ["helm"],
       "matchPackageNames": ["unichart"],
       "groupName": "unichart"
+    },
+    {
+      "description": "Plex tags are 1.43.6.11212-fa660d0cd: the build hash after the dash changes every release, so default docker versioning would never see a newer tag. Compare the four numbers only; this also skips the moving tags (latest, public, plexpass, beta)",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/(^|/)plexinc/pms-docker$/"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)-[0-9a-f]+$"
     }
   ]
 }
