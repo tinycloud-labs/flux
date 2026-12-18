@@ -24,7 +24,7 @@ spec:
       replicaCount: 1
       image:
         repository: codeberg.org/forgejo/forgejo
-        tag: "15.0.12@sha256:9a95f97ccfdf374472c96d958f6e3788d54076e0349fdce7af56ba8541d066b2" # renovate: depName=codeberg.org/forgejo/forgejo
+        tag: "15.0.14@sha256:31491a3a1139d7622d27a3e942bab1d9c6ca590a63467da28a5472039043c2ca" # renovate: depName=codeberg.org/forgejo/forgejo
         pullPolicy: IfNotPresent
 
       ports:
