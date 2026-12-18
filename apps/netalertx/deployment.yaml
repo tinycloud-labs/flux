@@ -32,7 +32,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: netalertx
-          image: ghcr.io/netalertx/netalertx:26.11.1@sha256:8d72d553b7995fee7f8685ad138c49f7aa743480fd4a420fbb127950ba3d230d # renovate: depName=ghcr.io/netalertx/netalertx
+          image: ghcr.io/netalertx/netalertx:26.12.0@sha256:f3992477bccf3d927401d59c4afc055fc32ca7f9dfbd8b3c4954a1adf03f9088 # renovate: depName=ghcr.io/netalertx/netalertx
           env:
             # Web UI. With host networking it also answers on <node IP>:20211
             - name: PORT
