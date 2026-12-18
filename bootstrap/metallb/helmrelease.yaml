@@ -18,3 +18,8 @@ spec:
         kind: HelmRepository
         name: metallb
         namespace: flux-system
+  values:
+    # L2-only setup (no BGP peers), so FRR isn't needed. Chart 0.16 enables
+    # frr-k8s by default; its frr container kept getting liveness-killed.
+    frrk8s:
+      enabled: false
