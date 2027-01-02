@@ -10,10 +10,11 @@
     ]
   },
   "kubernetes": {
-    "description": "Images in plain Kubernetes manifests, for apps without a Helm chart (NetAlertX, Picard)",
+    "description": "Images in plain Kubernetes manifests, for apps without a Helm chart (NetAlertX, Picard) and the database dump jobs (backup.yaml)",
     "managerFilePatterns": [
       "/^apps/netalertx/.+\\.ya?ml$/",
-      "/^apps/picard/.+\\.ya?ml$/"
+      "/^apps/picard/.+\\.ya?ml$/",
+      "/^apps/[^/]+/backup\\.ya?ml$/"
     ]
   },
   "packageRules": [

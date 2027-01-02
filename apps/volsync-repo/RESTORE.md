@@ -59,3 +59,40 @@ Nightly backups continue into the same repository; older snapshots are kept per 
    and the shared `RESTIC_PASSWORD` (note: without this password, backups can't be restored).
 2. Copy `apps/jellyfin/backup.yaml` next to the app, and change `sourcePVC`, `repository` and the
    `moverAffinity` label selector to match the pod that mounts the PVC.
+
+# Restoring a database from a nightly dump
+
+The Linkwarden, Forgejo and RomM databases are not backed up by VolSync. Each has a CronJob (`apps/<app>/backup.yaml`)
+that writes a dump to the `db-dumps` folder of the app's own NFS share, keeping 7 daily and 4 weekly files:
+
+| App | Folder on the NAS | File |
+|---|---|---|
+| Linkwarden | `/volume1/k3s-main/linkwarden/db-dumps` | `daily-<date>.dump` |
+| Forgejo | `/volume1/k3s-main/git/db-dumps` | `daily-<date>.dump` |
+| RomM | `/volume1/k3s-main/romm/db-dumps` | `daily-<date>.sql.gz` |
+
+The dumps contain the database only. Files such as Git repositories and ROMs are on the same share, outside `db-dumps`.
+
+1. Copy the dump from the NAS to your machine.
+2. Stop the app, so nothing writes during the restore. Example for Linkwarden:
+   `flux suspend helmrelease linkwarden -n apps` and `kubectl -n apps scale deploy/linkwarden-unichart --replicas=0`.
+3. Restore into the running database. This replaces the current contents:
+
+```bash
+# Linkwarden
+kubectl -n apps exec -i linkwarden-unichart-0 -- \
+  pg_restore -U postgres -d postgres --clean --if-exists --single-transaction < daily-<date>.dump
+
+# Forgejo
+kubectl -n apps exec -i forgejo-unichart-0 -- \
+  pg_restore -U forgejo -d forgejo --clean --if-exists --single-transaction < daily-<date>.dump
+
+# RomM
+gunzip -c daily-<date>.sql.gz | kubectl -n apps exec -i romm-unichart-0 -- \
+  sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -u romm romm'
+```
+
+4. Start the app: `kubectl -n apps scale deploy/linkwarden-unichart --replicas=1` and
+   `flux resume helmrelease linkwarden -n apps`.
+
+To run a dump right away: `kubectl -n apps create job --from=cronjob/linkwarden-db-dump linkwarden-db-dump-manual`.

@@ -6,6 +6,7 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - rules-homelab.yaml
+  - rules-db-dumps.yaml
   - servicemonitor-sm-operator.yaml
   - rules-volsync.yaml
   - servicemonitor-volsync.yaml
