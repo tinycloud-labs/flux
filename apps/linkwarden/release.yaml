@@ -11,7 +11,7 @@ spec:
   chart:
     spec:
       chart: unichart
-      version: "1.0.1"
+      version: "1.1.0"
       sourceRef:
         kind: HelmRepository
         name: tinycloud-labs
@@ -76,6 +76,23 @@ spec:
       volumeMounts:
         - mountPath: /var/lib/postgresql/data
           subPath: pgdata
+
+      # Requires an initialized disk. For a blank one, start once with this block removed:
+      # its data directory is created as root, and initdb can't take it over as UID 70
+      security:
+        enabled: true
+        hostUsers: false # user namespace: UID 70 maps to an unprivileged UID on the node
+        podSecurityContext:
+          runAsNonRoot: true
+          runAsUser: 70 # postgres user in the image, already owns the data
+          runAsGroup: 70
+        securityContext:
+          readOnlyRootFilesystem: true
+        scratchDirs:
+          - mountPath: /run/postgresql # unix socket
+            sizeLimit: 1Mi
+          - mountPath: /tmp
+            sizeLimit: 16Mi
 
     ## ------------ Persistence ------------ ##
     persistence:
