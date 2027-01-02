@@ -1,0 +1,94 @@
+# Nightly dump of the RomM database to the Synology:
+# /volume1/k3s-main/romm/db-dumps
+# Restore steps: apps/volsync-repo/RESTORE.md
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: romm-db-dump
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: romm-db-dump
+spec:
+  # 03:55 UTC daily, after the VolSync backups
+  schedule: "55 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: romm-db-dump
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      # Also clears the KubeJobFailed alert of an old failure
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: romm-db-dump
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999 # mysql user in the image
+            runAsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dump
+              # Same image as the database, so the dump tool matches the server version
+              image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c # renovate: depName=mariadb
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/bash", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  umask 077
+                  cd /db-dumps
+                  daily="daily-$(date +%F).sql.gz"
+                  weekly="weekly-$(date +%G-W%V).sql.gz"
+                  trap 'rm -f .partial' EXIT
+
+                  mariadb-dump --single-transaction --quick --routines --events --host="$DB_HOST" --user=romm romm | gzip > .partial
+                  # The last line is only written when the dump is complete
+                  gunzip -c .partial | tail -n 1 | grep -q "Dump completed"
+                  mv -f .partial "$daily"
+
+                  # First good dump of the ISO week is also kept as the weekly one
+                  if [ ! -e "$weekly" ]; then
+                    cp "$daily" .partial
+                    mv .partial "$weekly"
+                  fi
+
+                  # Keep 7 daily and 4 weekly. Reached only after a good dump
+                  ls -r daily-* | tail -n +8 | xargs -r rm -f
+                  ls -r weekly-* | tail -n +5 | xargs -r rm -f
+                  ls -l
+              env:
+                - name: DB_HOST
+                  value: romm-unichart-db-headless
+                - name: MYSQL_PWD
+                  value: romm # same inline credentials as release.yaml
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: app-data
+                  mountPath: /db-dumps
+                  subPath: db-dumps
+          volumes:
+            # The app's own NFS share; only the db-dumps folder is mounted
+            - name: app-data
+              persistentVolumeClaim:
+                claimName: romm-unichart-app-data

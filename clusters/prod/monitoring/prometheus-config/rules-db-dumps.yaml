@@ -1,0 +1,25 @@
+# Alert for the nightly database dumps (CronJobs in apps/*/backup.yaml).
+# A failed run is already covered by the stock KubeJobFailed alert. This one catches
+# dumps that stop happening: suspended, unschedulable, or failing every night.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: db-dumps
+  namespace: monitoring
+spec:
+  groups:
+    - name: homelab.db-dumps
+      rules:
+        # Falls back to the creation time for a job that has never succeeded
+        - alert: DatabaseDumpStale
+          expr: |
+            time() - (
+              kube_cronjob_status_last_successful_time{cronjob=~".+-db-dump"}
+              or kube_cronjob_created{cronjob=~".+-db-dump"}
+            ) > 26 * 3600
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded for {{ $value | humanizeDuration }}"
+            description: "Check the last run: kubectl -n {{ $labels.namespace }} get jobs,pods -l app.kubernetes.io/name={{ $labels.cronjob }}"

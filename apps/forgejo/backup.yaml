@@ -1,0 +1,96 @@
+# Nightly dump of the Forgejo database to the Synology:
+# /volume1/k3s-main/git/db-dumps
+# Restore steps: apps/volsync-repo/RESTORE.md
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: forgejo-db-dump
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: forgejo-db-dump
+spec:
+  # 03:50 UTC daily, after the VolSync backups
+  schedule: "50 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-db-dump
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      # Also clears the KubeJobFailed alert of an old failure
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: forgejo-db-dump
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70 # postgres user in the image
+            runAsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: dump
+              # Same image as the database, so the dump tool matches the server version
+              image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  umask 077
+                  cd /db-dumps
+                  daily="daily-$(date +%F).dump"
+                  weekly="weekly-$(date +%G-W%V).dump"
+                  trap 'rm -f .partial' EXIT
+
+                  pg_dump --format=custom --file=.partial
+                  # Read the whole dump back before keeping it
+                  pg_restore --file=/dev/null .partial
+                  mv -f .partial "$daily"
+
+                  # First good dump of the ISO week is also kept as the weekly one
+                  if [ ! -e "$weekly" ]; then
+                    cp "$daily" .partial
+                    mv .partial "$weekly"
+                  fi
+
+                  # Keep 7 daily and 4 weekly. Reached only after a good dump
+                  ls -r daily-* | tail -n +8 | xargs -r rm -f
+                  ls -r weekly-* | tail -n +5 | xargs -r rm -f
+                  ls -l
+              env:
+                - name: PGHOST
+                  value: forgejo-unichart-db-headless
+                - name: PGUSER
+                  value: forgejo
+                - name: PGDATABASE
+                  value: forgejo
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: app-data
+                  mountPath: /db-dumps
+                  subPath: db-dumps
+          volumes:
+            # The app's own NFS share; only the db-dumps folder is mounted
+            - name: app-data
+              persistentVolumeClaim:
+                claimName: forgejo-unichart-app-data
