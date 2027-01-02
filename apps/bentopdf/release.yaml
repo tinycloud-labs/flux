@@ -11,7 +11,7 @@ spec:
   chart:
     spec:
       chart: unichart
-      version: "1.0.1"
+      version: "1.1.0"
       sourceRef:
         kind: HelmRepository
         name: tinycloud-labs
@@ -31,6 +31,21 @@ spec:
         ports:
           - port: 80
             targetPort: 8080
+      security:
+        enabled: true
+        podSecurityContext:
+          runAsNonRoot: true
+          runAsUser: 101 # nginx user in the image
+          runAsGroup: 101
+        securityContext:
+          readOnlyRootFilesystem: true
+        scratchDirs:
+          - mountPath: /etc/nginx/tmp # nginx.pid
+            sizeLimit: 1Mi
+          - mountPath: /var/cache/nginx
+            sizeLimit: 16Mi
+          - mountPath: /tmp
+            sizeLimit: 16Mi
 
     ingress:
       enabled: true
